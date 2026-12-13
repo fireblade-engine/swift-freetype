@@ -7,14 +7,24 @@
 #   DEFINES     -D flags, CFLAGS / CXXFLAGS extra flags, CSTD / CXXSTD language standards
 #   HEADERS     "source:destination" pairs copied into the bundle's include/ (destination relative)
 #   SHIM_SOURCES  extra sources relative to the repo root (csrc/*.c, csrc/*.cpp)
+#   EXCLUDES    substrings; matching source paths are skipped
+#   <NAME>_<family>  per-family additions to SOURCES, INCLUDES, DEFINES, or a replacement for EXCLUDES
+#   prepare     optional function, run after fetching upstream with the family as argument
+#               (generate configuration headers from upstream, never commit them)
 #   usage: compile.sh apple|linux|windows
 set -euo pipefail
 family="${1:?usage: compile.sh apple|linux|windows}"
-SOURCES=(); INCLUDES=(); DEFINES=(); CFLAGS=(); CXXFLAGS=(); HEADERS=(); SHIM_SOURCES=(); CSTD=c11; CXXSTD=c++17
+SOURCES=(); INCLUDES=(); DEFINES=(); CFLAGS=(); CXXFLAGS=(); HEADERS=(); SHIM_SOURCES=(); EXCLUDES=(); CSTD=c11; CXXSTD=c++17
 # shellcheck source=/dev/null
 source Scripts/build.env
 TARGET="${TARGET:?Scripts/build.env must set TARGET}"
 bash Scripts/fetch-upstream.sh
+if declare -F prepare >/dev/null; then prepare "$family"; fi
+# Per-family additions (bash 3.2 compatible indirect expansion).
+# shellcheck disable=SC2034 # v is read inside eval
+append_family() { local name="$1_${family}[@]"; local v; for v in ${!name+"${!name}"}; do eval "$1+=(\"\$v\")"; done; }
+append_family SOURCES; append_family INCLUDES; append_family DEFINES
+excl="EXCLUDES_${family}[@]"; if declare -p "EXCLUDES_${family}" >/dev/null 2>&1; then EXCLUDES=(${!excl+"${!excl}"}); fi
 
 case "$family" in
   apple) Family=Apple ;; linux) Family=Linux ;; windows) Family=Windows ;;
@@ -42,6 +52,12 @@ add_matches() {
 }
 for pattern in ${SOURCES[@]+"${SOURCES[@]}"}; do add_matches ".upstream/src/$pattern"; done
 for pattern in ${SHIM_SOURCES[@]+"${SHIM_SOURCES[@]}"}; do add_matches "$pattern"; done
+kept=()
+for f in ${files[@]+"${files[@]}"}; do
+  skip=0; for e in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do case "$f" in *"$e"*) skip=1 ;; esac; done
+  [ "$skip" = 1 ] || kept+=("$f")
+done
+files=(${kept[@]+"${kept[@]}"})
 [ ${#files[@]} -gt 0 ] || { echo "no sources matched" >&2; exit 1; }
 include_flags=(); for i in ${INCLUDES[@]+"${INCLUDES[@]}"}; do include_flags+=("-I$i"); done
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
