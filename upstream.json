@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/freetype/freetype",
+  "tag": "VER-2-15-0",
+  "versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"
+}
