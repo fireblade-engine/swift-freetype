@@ -11,7 +11,7 @@ let platforms: [SupportedPlatform] = []
 
 let package = Package(
     name: "swift-freetype",
-    platforms: platforms,
+    platforms: platforms.isEmpty ? nil : platforms, // SwiftPM rejects an empty list
     products: [.library(name: "FreeType", targets: ["FreeType"])],
     targets: binaries + [
         .target(name: "FreeType", dependencies: binaries.map { .target(name: $0.name) }),
